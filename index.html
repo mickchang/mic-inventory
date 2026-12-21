@@ -101,7 +101,7 @@
       border-radius: 9px;
       font-size: 0.85rem;
       font-weight: bold;
-      margin-bottom: 12px;
+      margin-bottom: 8px;
       border: 1px solid #cbd5e1;
       display: flex;
       justify-content: space-between;
@@ -132,6 +132,55 @@
       border-color: #cbd5e1;
       border-left: 5px solid #64748b;
       color: #475569;
+    }
+
+    /* GPS 定位狀態列 */
+    .gps-bar {
+      padding: 8px 12px;
+      border-radius: 9px;
+      font-size: 0.83rem;
+      font-weight: bold;
+      margin-bottom: 12px;
+      border: 1px solid #bfdbfe;
+      border-left: 5px solid #2563eb;
+      background: #eff6ff;
+      color: #1e3a8a;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .gps-bar.gps-ok {
+      background: #f0fdf4;
+      border-color: #86efac;
+      border-left-color: #16a34a;
+      color: #166534;
+    }
+    .gps-bar.gps-err {
+      background: #fef2f2;
+      border-color: #fca5a5;
+      border-left-color: #dc2626;
+      color: #991b1b;
+    }
+    .gps-refresh-btn {
+      background: #fff;
+      color: #1d4ed8;
+      border: 1.5px solid #3b82f6;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      font-weight: bold;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .gps-bar.gps-ok .gps-refresh-btn {
+      color: #15803d;
+      border-color: #22c55e;
+    }
+    .gps-bar.gps-err .gps-refresh-btn {
+      color: #b91c1c;
+      border-color: #ef4444;
     }
 
     .panel {
@@ -692,7 +741,7 @@
     <h2>📊 企業資產盤點系統</h2>
     <div class="header-badges">
       <span id="periodBadge" class="badge-pill period">📅 載入中...</span>
-      <span class="badge-pill fast">⚡ 即時秒掃 ＋ AI 辨識</span>
+      <span class="badge-pill fast">⚡ 即時秒掃 ＋ GPS 定位</span>
     </div>
   </div>
 
@@ -705,6 +754,12 @@
   <!-- 盤點起訖日期橫幅（模式 2：倒數提醒與逾期補盤警示） -->
   <div id="scheduleBanner" class="schedule-banner sched-none">
     <span>📅 正在載入本期盤點起訖日期...</span>
+  </div>
+
+  <!-- GPS 精準定位狀態列（盤點送出時自動寫入中文地址與 Google Maps 座標連結） -->
+  <div id="gpsBar" class="gps-bar">
+    <span id="gpsStatusText">📍 正在取得 GPS 精準定位（請點選「允許」定位權限）...</span>
+    <button type="button" class="gps-refresh-btn" onclick="refreshGpsNow()">🔄 重新定位</button>
   </div>
 
   <div id="mainPanel" class="panel">
@@ -883,7 +938,7 @@
   // ==========================================
   // 🔗 【必填】請將下方引號內替換為您的 GAS 部署網址（結尾為 /exec）
   // ==========================================
- const GAS_API_URL = "https://script.google.com/macros/s/AKfycbyNdBvSIxGtkGnabE7Y1m8F9KYOCTfSzrc0oo4As2oohjBWc5hvrERVX_u0Cj7vSqL_/exec";
+  const GAS_API_URL = "https://script.google.com/macros/s/AKfycbyNdBvSIxGtkGnabE7Y1m8F9KYOCTfSzrc0oo4As2oohjBWc5hvrERVX_u0Cj7vSqL_/exec";
 
   window.onerror = function(msg) {
     const s = document.getElementById('status');
@@ -922,7 +977,100 @@
   const STORE_NAME = "MasterStore";
 
   // ==========================================
-  // 0. 雙棲後台呼叫橋接（GitHub Pages 走 fetch API；GAS 內建版走 google.script.run）
+  // 0-A. GPS 精準定位模組（開啟網頁自動背景追蹤，盤點零延遲）
+  // ==========================================
+  const currentGps = {
+    lat: "",
+    lng: "",
+    accuracy: "",
+    updatedAt: 0
+  };
+  let gpsWatchId = null;
+  let gpsPermissionDenied = false;
+  let lastResolvedGpsAddress = "";
+
+  function updateGpsUi_(msg, mode) {
+    const el = document.getElementById('gpsStatusText');
+    const bar = document.getElementById('gpsBar');
+    if (!el || !bar) return;
+    el.innerText = msg;
+    bar.className = mode === "ok" ? "gps-bar gps-ok" : (mode === "err" ? "gps-bar gps-err" : "gps-bar");
+  }
+
+  function onGpsSuccess_(pos) {
+    gpsPermissionDenied = false;
+    currentGps.lat = pos.coords.latitude;
+    currentGps.lng = pos.coords.longitude;
+    currentGps.accuracy = Math.round(pos.coords.accuracy || 0);
+    currentGps.updatedAt = Date.now();
+    const addrSuffix = lastResolvedGpsAddress ? `｜${lastResolvedGpsAddress}` : "";
+    updateGpsUi_(`📍 GPS 已定位（誤差約 ${currentGps.accuracy} 公尺）${addrSuffix}`, "ok");
+  }
+
+  function onGpsError_(err) {
+    if (err && err.code === 1) {
+      gpsPermissionDenied = true;
+      updateGpsUi_("⚠️ 未允許定位權限（請開啟瀏覽器定位後按「重新定位」）", "err");
+    } else if (err && err.code === 2) {
+      updateGpsUi_("⚠️ 室內 GPS 訊號微弱，暫時無法取得座標（可移至窗邊或按重新定位）", "err");
+    } else if (err && err.code === 3) {
+      updateGpsUi_("⚠️ 定位逾時，請按右側「重新定位」再試一次", "err");
+    } else {
+      updateGpsUi_("⚠️ 無法取得 GPS 定位資訊", "err");
+    }
+  }
+
+  function startGpsWatch_() {
+    if (!navigator.geolocation) {
+      updateGpsUi_("⚠️ 此瀏覽器不支援 GPS 定位功能", "err");
+      return;
+    }
+    const opts = {
+      enableHighAccuracy: true,
+      timeout: 12000,
+      maximumAge: 15000
+    };
+    if (gpsWatchId !== null) {
+      try { navigator.geolocation.clearWatch(gpsWatchId); } catch (e) {}
+    }
+    gpsWatchId = navigator.geolocation.watchPosition(onGpsSuccess_, onGpsError_, opts);
+  }
+
+  function refreshGpsNow() {
+    gpsPermissionDenied = false;
+    lastResolvedGpsAddress = "";
+    updateGpsUi_("📍 重新抓取 GPS 精準定位中...", "loading");
+    startGpsWatch_();
+  }
+
+  // 若剛開網頁尚未取得座標，送出前快速補抓（最多等待 2 秒，不卡流程）
+  function tryQuickGpsFix_(timeoutMs) {
+    return new Promise(resolve => {
+      if (currentGps.lat !== "" && currentGps.lng !== "") return resolve();
+      if (!navigator.geolocation || gpsPermissionDenied) return resolve();
+
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (!settled) { settled = true; resolve(); }
+      }, timeoutMs || 2000);
+
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          onGpsSuccess_(pos);
+          if (!settled) { settled = true; clearTimeout(timer); resolve(); }
+        },
+        () => {
+          if (!settled) { settled = true; clearTimeout(timer); resolve(); }
+        },
+        { enableHighAccuracy: true, timeout: timeoutMs || 2000, maximumAge: 15000 }
+      );
+    });
+  }
+
+  window.addEventListener('load', startGpsWatch_);
+
+  // ==========================================
+  // 0-B. 雙棲後台呼叫橋接（GitHub Pages 走 fetch API；GAS 內建版走 google.script.run）
   // ==========================================
   function isGasEnv() {
     return typeof google !== 'undefined' && google.script && google.script.run;
@@ -2451,7 +2599,7 @@
   }
 
   // ==========================================
-  // 9. 上傳寫入 Google 試算表與跨部門強制彈窗
+  // 9. 上傳寫入 Google 試算表（自動附帶 GPS 座標）與跨部門強制彈窗
   // ==========================================
   function handleInventoryClick(uid, status, btnEl) {
     const item = allData.find(d => d.uid === uid);
@@ -2560,6 +2708,12 @@
   });
 
   async function executeSubmit(item, status, btnEl, meta, forceWrite) {
+    if (btnEl) btnEl.disabled = true;
+    showStatus(`🔄 正在取得定位並寫入【${activePeriod} ${meta.stage}】${item.assetId} → ${status}...`, false);
+
+    // 若背景 GPS 尚未鎖定，快速補抓（最多 2 秒），已定位時零延遲
+    await tryQuickGpsFix_(2000);
+
     const payload = {
       period: activePeriod,
       stage: meta.stage,
@@ -2578,11 +2732,11 @@
       execUser: meta.execUser,
       isCrossDept: meta.isCrossDept,
       modeLabel: meta.modeLabel,
-      sourceInfo: `${item.fileName} / ${item.sheet} / 第${item.rowIdx}列`
+      sourceInfo: `${item.fileName} / ${item.sheet} / 第${item.rowIdx}列`,
+      lat: currentGps.lat,
+      lng: currentGps.lng,
+      accuracy: currentGps.accuracy
     };
-
-    if (btnEl) btnEl.disabled = true;
-    showStatus(`🔄 正在寫入【${activePeriod} ${meta.stage}】${item.assetId} → ${status}...`, false);
 
     try {
       const res = await callBackend("submitInventoryToSheet", { payload, forceWrite });
@@ -2612,8 +2766,18 @@
         updateCustodianSelect(invDeptEl.value, invNameEl.value);
         updateModeBannerAndKpi();
         rerenderCurrentView();
+
+        let gpsHint = "";
+        if (res.gpsAddress && res.gpsAddress !== "未取得定位") {
+          lastResolvedGpsAddress = res.gpsAddress;
+          if (currentGps.accuracy !== "") {
+            updateGpsUi_(`📍 GPS 已定位（誤差約 ${currentGps.accuracy} 公尺）｜${res.gpsAddress}`, "ok");
+          }
+          gpsHint = `｜📍 ${res.gpsAddress}`;
+        }
+
         const crossHint = meta.isCrossDept ? "（跨部門協尋）" : "";
-        showStatus(`✅ 【${res.period} ${res.stage}】寫入成功！${item.assetId} → ${res.finalStatus} (${res.dateWithWeekday} ${res.timeOnly})${crossHint}`, true);
+        showStatus(`✅ 【${res.period} ${res.stage}】寫入成功！${item.assetId} → ${res.finalStatus} (${res.dateWithWeekday} ${res.timeOnly})${crossHint}${gpsHint}`, true);
         playBeep(1200);
       } else {
         showStatus(`❌ 寫入失敗：${res.msg}`, allData.length > 0);
