@@ -581,16 +581,23 @@
       font-size: 0.9rem;
     }
 
-    .action-grid {
+    .action-grid,
+    .search-action-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 7px;
     }
     @media (max-width: 540px) {
-      .action-grid { grid-template-columns: repeat(2, 1fr); }
+      .action-grid,
+      .search-action-grid { grid-template-columns: repeat(2, 1fr); }
     }
     .transfer-action-row {
       margin-top: 7px;
+    }
+    .search-action-grid .btn-inv.transfer {
+      padding: 10px 6px;
+      font-size: 0.9rem;
+      box-shadow: none;
     }
     .btn-inv {
       padding: 10px 6px;
@@ -819,7 +826,7 @@
     </button>
     <button id="tabSearch" class="stage-tab search-tab-wide" onclick="switchStage('搜尋資產')">
       <span>🔎 搜尋資產模式</span>
-      <span class="tab-sub">快查 5 萬筆保管人・登記待移轉（不計入初盤）</span>
+      <span class="tab-sub">快查 5 萬筆保管人・待修／閒置／待報廢／待移轉</span>
     </button>
   </div>
 
@@ -1306,7 +1313,7 @@
     if (currentStage === "搜尋資產") {
       el.className = "schedule-banner sched-search";
       const totalLabel = allData.length > 0 ? allData.length.toLocaleString() : "5 萬+";
-      el.innerHTML = `<span>🔎 【搜尋資產模式】免選部門，直接快查 ${totalLabel} 筆保管人</span><span>🔄 登記「待移轉」不計入初盤進度</span>`;
+      el.innerHTML = `<span>🔎 【搜尋資產模式】免選部門，直接快查 ${totalLabel} 筆保管人</span><span>🔄 待移轉不計初盤｜可標記待修／閒置／待報廢</span>`;
       return;
     }
 
@@ -2547,7 +2554,7 @@
           <div class="search-empty-hint">
             <strong>🔎 搜尋資產模式已就緒（共 ${allData.length.toLocaleString()} 筆清冊）</strong><br>
             請直接輸入<strong>資產編號、品名或保管人姓名</strong>，或點擊「即時秒掃／AI拍純字／語音辨識」，秒查是誰保管。<br>
-            若發現設備已移給他人，點卡片下方 <strong>「🔄 待移轉」</strong> 即可登記新保管部門與姓名（<strong>不計入初盤進度</strong>）。
+            找到資產後可直接標記 <strong>「🔧 故障待修／📦 閒置／🗑️ 待報廢」</strong>，或點 <strong>「🔄 待移轉」</strong> 登記新保管部門與姓名（待移轉不計入初盤進度）。
           </div>
         `;
       } else {
@@ -2690,6 +2697,10 @@
       }).join("");
 
       if (isSearchMode) {
+        const searchPrefillLoc = (fRec && fRec[2]) ? fRec[2]
+          : (tRec && tRec[4]) ? tRec[4]
+          : defaultLoc;
+        const searchLocId = `loc_${item.uid}`;
         return `
           <div class="${cardClass}">
             <div class="card-top">
@@ -2698,8 +2709,14 @@
             </div>
             ${alertStrip}
             <div class="fields-grid">${fieldsHtml}</div>
-            <div class="transfer-action-row">
-              <button class="btn-inv transfer" onclick="openTransferModal('${item.uid}', this)">🔄 待移轉（選擇新保管部門／姓名）</button>
+            <div class="loc-row">
+              <input type="text" id="${searchLocId}" value="${escapeHtml(searchPrefillLoc)}" placeholder="實際存放位置／備註（選填，如：新竹6F-3、異常原因）">
+            </div>
+            <div class="search-action-grid">
+              <button class="btn-inv repair" onclick="handleInventoryClick('${item.uid}', '故障待修', this)">🔧 故障待修</button>
+              <button class="btn-inv idle" onclick="handleInventoryClick('${item.uid}', '閒置', this)">📦 閒置</button>
+              <button class="btn-inv scrap" onclick="handleInventoryClick('${item.uid}', '待報廢', this)">🗑️ 待報廢</button>
+              <button class="btn-inv transfer" onclick="openTransferModal('${item.uid}', this)">🔄 待移轉</button>
             </div>
           </div>
         `;
@@ -2749,6 +2766,7 @@
     const cardLocEl = document.getElementById(`loc_${uid}`);
     const cardLocVal = cardLocEl ? cardLocEl.value.trim() : "";
     const isRcStage = (currentStage === "覆盤");
+    const isSearchMode = (currentStage === "搜尋資產");
     const auditor = auditorNameEl.value.trim();
 
     if (isRcStage && !auditor) {
@@ -2757,30 +2775,40 @@
       return;
     }
 
-    const isCrossDept = Boolean(dept) && (item.dept !== dept);
+    const isCrossDept = !isSearchMode && Boolean(dept) && (item.dept !== dept);
     if (isCrossDept) {
       const execPerson = isRcStage ? auditor : (cust === "(未填保管人)" ? "" : cust);
       openCrossDeptModal(item, status, btnEl, cardLocVal, isRcStage ? "總務覆盤" : dept, execPerson);
       return;
     }
 
-    let modeLabel, execDept, execUser;
-    if (isRcStage) {
+    let modeLabel, execDept, execUser, submitStage;
+    if (isSearchMode) {
+      let remDept = "";
+      try { remDept = (localStorage.getItem('invDept') || "").trim().toUpperCase(); } catch (e) {}
+      submitStage = "初盤";
+      modeLabel = "搜尋資產-狀態標記";
+      execDept = remDept || item.dept;
+      execUser = item.custodian || "(搜尋模式標記)";
+    } else if (isRcStage) {
+      submitStage = "覆盤";
       modeLabel = dept ? `總務覆盤(${dept})` : "總務全公司覆盤";
       execDept = "總務覆盤";
       execUser = auditor;
     } else if (mode === "query") {
+      submitStage = "初盤";
       modeLabel = "查詢寫入";
       execDept = item.dept;
       execUser = item.custodian;
     } else {
+      submitStage = "初盤";
       modeLabel = mode === "dept_cust" ? "部門+保管人" : "部門盤點";
       execDept = dept;
       execUser = cust || "(部門盤點未填姓名)";
     }
 
     executeSubmit(item, status, btnEl, {
-      stage: currentStage,
+      stage: submitStage,
       actualLocation: cardLocVal,
       execDept,
       execUser,
