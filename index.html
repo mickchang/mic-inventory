@@ -512,6 +512,39 @@
     .asset-card.is-rc-done { border-left: 6px solid var(--recheck); }
     .asset-card.is-search-card { border-left: 6px solid var(--search); }
     .asset-card.is-self-card { border-left: 6px solid var(--primary); background: #f8fbff; }
+    .asset-card.is-disposed-card {
+      border: 2px solid #991b1b;
+      border-left: 7px solid #7f1d1d;
+      background: #f8fafc;
+    }
+    .tag-disposed { background: #7f1d1d; color: #ffffff; }
+    .tag-cleared { background: #dcfce7; color: #166534; }
+    .tag-disposed-warn { background: #fee2e2; color: #991b1b; }
+    .alert-strip.disposed-alert {
+      background: #fef2f2;
+      color: #7f1d1d;
+      border: 1.5px solid #f87171;
+      line-height: 1.5;
+    }
+    .disposed-action-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    @media (max-width: 540px) {
+      .disposed-action-grid { grid-template-columns: 1fr; }
+    }
+    .btn-inv.disposed-clear {
+      background: #334155;
+      padding: 11px 10px;
+      font-size: 0.91rem;
+    }
+    .btn-inv.disposed-anomaly {
+      background: #991b1b;
+      padding: 11px 10px;
+      font-size: 0.91rem;
+    }
 
     .card-top {
       display: flex;
@@ -1092,6 +1125,33 @@
   </div>
 </div>
 
+<!-- ⛔ 已處分／已除帳資產：清標留用／異常回報確認彈窗（寫入獨立「已除帳清標紀錄」分頁） -->
+<div id="disposedActionModal" class="modal-backdrop">
+  <div id="disposedActionBox" class="modal-box red-top">
+    <h3 id="disposedActionTitle" class="modal-title">⛔ 已除帳資產異常確認</h3>
+    <div id="disposedActionInfo" class="modal-info"></div>
+    <div id="disposedConfirmBanner" style="font-size:0.84rem; font-weight:bold; padding:8px 10px; border-radius:7px; margin-bottom:10px; background:#fffbeb; border:1px solid #fcd34d; color:#92400e;"></div>
+    <div class="modal-field">
+      <label for="disposedActualLoc">現場實際存放位置／說明（必填：請寫廠區／樓層／位置或留用狀況）*</label>
+      <textarea id="disposedActualLoc" rows="2" placeholder="例如：新竹6F-3 總務區旁，堪用留作公用備品已撕除標籤..."></textarea>
+    </div>
+    <div class="modal-field">
+      <label for="disposedReporterDept">回報人部門（選填）</label>
+      <select id="disposedReporterDept">
+        <option value="">-- 請選擇回報人部門（選填） --</option>
+      </select>
+    </div>
+    <div class="modal-field">
+      <label for="disposedReporterName">回報人姓名（必填，方便總務核對追蹤）*</label>
+      <input type="text" id="disposedReporterName" placeholder="請輸入您的姓名">
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" id="disposedActionCancelBtn">取消</button>
+      <button type="button" class="btn" id="disposedActionConfirmBtn" style="background:#991b1b;">✅ 確認送出至「已除帳清標紀錄」</button>
+    </div>
+  </div>
+</div>
+
 <!-- 總務覆盤通行碼驗證彈窗 -->
 <div id="passcodeModal" class="modal-backdrop">
   <div class="modal-box purple-top">
@@ -1124,7 +1184,9 @@
   };
 
   let allData = [];
+  let disposedData = [];
   let headers = ["資產編號", "盤點確認", "品名", "取得日", "取得金額", "管理部門", "區域", "所在地", "狀態註記", "保管人"];
+  let disposedHeaders = ["資產編號", "盤點確認", "品名", "取得日", "取得金額", "管理部門", "區域", "所在地", "狀態註記", "保管人", "處分狀態", "處分日期"];
   let currentFileName = "";
   let activePeriod = "2026年終";
   let recheckPasscode = "8888";
@@ -1134,6 +1196,7 @@
   let recheckMap = {};
   let transferMap = {};
   let searchAssetMap = {};
+  let disposedActionMap = {};
 
   let currentStage = "初盤"; // "初盤" | "覆盤" | "搜尋資產"
   let recheckUnlocked = false;
@@ -1143,6 +1206,7 @@
   let pendingCrossSubmit = null;
   let pendingTransferSubmit = null;
   let pendingSearchReport = null;
+  let pendingDisposedSubmit = null;
 
   let pendingRestoreDept = "";
   let pendingRestoreCust = "";
@@ -1292,9 +1356,11 @@
         const runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
         if (action === "getCloudSyncMeta") runner.getCloudSyncMeta();
         else if (action === "getMasterChunk") runner.getMasterChunk(args.startDataIndex, args.chunkSize);
+        else if (action === "getDisposedChunk") runner.getDisposedChunk(args.startDataIndex, args.chunkSize);
         else if (action === "getInventoriedStatusMap") runner.getInventoriedStatusMap();
         else if (action === "submitInventoryToSheet") runner.submitInventoryToSheet(args.payload, args.forceWrite);
         else if (action === "submitSearchAssetToSheet") runner.submitSearchAssetToSheet(args.payload, args.forceWrite);
+        else if (action === "submitDisposedRecordToSheet") runner.submitDisposedRecordToSheet(args.payload, args.forceWrite);
         else if (action === "recognizeVoiceWithGemini") runner.recognizeVoiceWithGemini(args.base64Audio, args.mimeType);
         else if (action === "recognizeImageWithGemini") runner.recognizeImageWithGemini(args.base64Image);
         else reject(new Error("未知的動作：" + action));
@@ -1470,11 +1536,13 @@
       area: find(["區域"], 6),
       loc: find(["所在地", "位置"], 7),
       note: find(["狀態註記", "備註"], 8),
-      cust: find(["保管人", "管理人"], 9)
+      cust: find(["保管人", "管理人"], 9),
+      disposalStatus: find(["處分狀態", "報廢狀態", "除帳狀態"], 10),
+      disposalDate: find(["處分日期", "報廢日期", "除帳日期"], 11)
     };
   }
 
-  function buildItemObject(row, idx, fileName, sheetName, colMap) {
+  function buildItemObject(row, idx, fileName, sheetName, colMap, isDisposed) {
     const assetId = String(row[colMap.id] || "").trim();
     const assetName = String(row[colMap.name] || "").trim();
     const acqDate = String(row[colMap.date] || "").trim();
@@ -1484,11 +1552,14 @@
     const location = String(row[colMap.loc] || "").trim();
     const note = String(row[colMap.note] || "").trim();
     const custodian = String(row[colMap.cust] || "").trim();
+    const disposalStatus = isDisposed ? String(row[colMap.disposalStatus] || "").trim() : "";
+    const disposalDate = isDisposed ? String(row[colMap.disposalDate] || "").trim() : "";
 
     const joined = row.join("|").toLowerCase();
     return {
-      uid: "R_" + idx,
+      uid: (isDisposed ? "D_" : "R_") + idx,
       rowIdx: idx + 2,
+      isDisposed: Boolean(isDisposed),
       fileName,
       sheet: sheetName,
       assetId,
@@ -1502,6 +1573,8 @@
       location,
       note,
       custodian,
+      disposalStatus,
+      disposalDate,
       searchStr: joined,
       searchStrNorm: joined.replace(/[-_,.\s]/g, "")
     };
@@ -1782,7 +1855,9 @@
       getReq.onsuccess = () => {
         if (getReq.result && getReq.result.data && getReq.result.data.length > 0) {
           allData = getReq.result.data;
+          disposedData = getReq.result.disposedData || [];
           headers = getReq.result.headers || headers;
+          disposedHeaders = getReq.result.disposedHeaders || disposedHeaders;
           currentFileName = getReq.result.fileName || "本機快取";
           activePeriod = getReq.result.activePeriod || activePeriod;
           recheckPasscode = getReq.result.recheckPasscode !== undefined ? getReq.result.recheckPasscode : recheckPasscode;
@@ -1792,7 +1867,9 @@
           recheckMap = getReq.result.recheckMap || {};
           transferMap = getReq.result.transferMap || {};
           searchAssetMap = getReq.result.searchAssetMap || {};
-          onMasterLoaded(`✅ 本機快取就緒：${currentFileName}（${allData.length.toLocaleString()} 筆）`);
+          disposedActionMap = getReq.result.disposedActionMap || {};
+          const dispHint = disposedData.length > 0 ? `｜已處分備查 ${disposedData.length.toLocaleString()} 筆` : "";
+          onMasterLoaded(`✅ 本機快取就緒：${currentFileName}（應盤 ${allData.length.toLocaleString()} 筆${dispHint}）`);
           syncStatusOnly(true);
         } else {
           document.getElementById('periodBadge').innerText = `📅 ${activePeriod}`;
@@ -1816,7 +1893,9 @@
         id: "currentMaster",
         fileName: currentFileName,
         headers,
+        disposedHeaders,
         data: allData,
+        disposedData,
         activePeriod,
         recheckPasscode,
         schedule,
@@ -1825,6 +1904,7 @@
         recheckMap,
         transferMap,
         searchAssetMap,
+        disposedActionMap,
         savedAt: Date.now()
       });
     } catch (e) {}
@@ -1832,7 +1912,8 @@
 
   function onMasterLoaded(statusMsg) {
     document.getElementById('periodBadge').innerText = `📅 ${activePeriod}`;
-    document.getElementById('fileInfo').innerText = `已載入：${currentFileName}（共 ${allData.length.toLocaleString()} 筆）`;
+    const dispInfoTxt = disposedData.length > 0 ? `｜已處分備查 ${disposedData.length.toLocaleString()} 筆（不計盤點率）` : "";
+    document.getElementById('fileInfo').innerText = `已載入：${currentFileName}（現存應盤 ${allData.length.toLocaleString()} 筆${dispInfoTxt}）`;
     renderScheduleBanner();
 
     const deptToUse = pendingRestoreDept || invDeptEl.value;
@@ -1871,7 +1952,10 @@
       }
 
       const total = meta.totalRows;
+      const dispTotal = Number(meta.disposedTotalRows) || 0;
+      const combinedTotal = Math.max(1, total + dispTotal);
       headers = meta.headers && meta.headers.length ? meta.headers : headers;
+      disposedHeaders = meta.disposedHeaders && meta.disposedHeaders.length ? meta.disposedHeaders : disposedHeaders;
       activePeriod = meta.activePeriod || activePeriod;
       recheckPasscode = meta.recheckPasscode !== undefined ? meta.recheckPasscode : "";
       schedule = meta.schedule || schedule;
@@ -1880,10 +1964,12 @@
       recheckMap = meta.recheckMap || {};
       transferMap = meta.transferMap || {};
       searchAssetMap = meta.searchAssetMap || {};
+      disposedActionMap = meta.disposedActionMap || {};
       renderScheduleBanner();
 
       const colMap = detectColMap(headers);
       const collected = [];
+      const activeNormIds = new Set();
       const CHUNK = 6000;
       let offset = 0;
       let done = false;
@@ -1892,21 +1978,48 @@
         const res = await callBackend("getMasterChunk", { startDataIndex: offset, chunkSize: CHUNK });
         if (res.status !== "success") throw new Error(res.msg || "分批下載中斷");
         for (let i = 0; i < res.rows.length; i++) {
-          collected.push(buildItemObject(res.rows[i], collected.length, "雲端主檔", meta.sheetName, colMap));
+          const obj = buildItemObject(res.rows[i], collected.length, "雲端主檔", meta.sheetName, colMap, false);
+          collected.push(obj);
+          if (obj.normId) activeNormIds.add(obj.normId);
         }
-        const pct = Math.min(100, Math.round((collected.length / Math.max(1, total)) * 100));
+        const pct = Math.min(100, Math.round((collected.length / combinedTotal) * 100));
         progBar.style.width = pct + "%";
-        showStatus(`☁️ 同步中 (${activePeriod})... ${collected.length.toLocaleString()} / ${total.toLocaleString()} 筆 (${pct}%)`, false);
+        showStatus(`☁️ 同步應盤主檔 (${activePeriod})... ${collected.length.toLocaleString()} / ${total.toLocaleString()} 筆 (${pct}%)`, false);
         done = Boolean(res.done);
         offset = res.nextIndex;
       }
 
+      const collectedDisposed = [];
+      if (dispTotal > 0) {
+        const dispColMap = detectColMap(disposedHeaders);
+        let dOffset = 0;
+        let dDone = false;
+        while (!dDone) {
+          const dRes = await callBackend("getDisposedChunk", { startDataIndex: dOffset, chunkSize: CHUNK });
+          if (dRes.status !== "success") throw new Error(dRes.msg || "分批下載已處分資產清單中斷");
+          for (let i = 0; i < dRes.rows.length; i++) {
+            const dObj = buildItemObject(dRes.rows[i], collectedDisposed.length, "已處分清單", meta.disposedSheetName || "已處分資產清單", dispColMap, true);
+            // 防重複：若同一資產仍在現存資產主檔內，以現存主檔優先
+            if (dObj.normId && !activeNormIds.has(dObj.normId)) {
+              collectedDisposed.push(dObj);
+            }
+          }
+          const pct = Math.min(100, Math.round(((collected.length + Math.min(dispTotal, dRes.nextIndex || dispTotal)) / combinedTotal) * 100));
+          progBar.style.width = pct + "%";
+          showStatus(`☁️ 同步已處分備查清單... ${collectedDisposed.length.toLocaleString()} / ${dispTotal.toLocaleString()} 筆 (${pct}%)`, false);
+          dDone = Boolean(dRes.done);
+          dOffset = dRes.nextIndex;
+        }
+      }
+
       allData = collected;
+      disposedData = collectedDisposed;
       currentFileName = `雲端主檔 (${new Date().toLocaleDateString('zh-TW')})`;
       saveToIndexedDB();
       cloudSyncBtn.disabled = false;
       setTimeout(() => { progWrap.style.display = "none"; }, 800);
-      onMasterLoaded(`✅ 同步完成【${activePeriod}】！載入 ${allData.length.toLocaleString()} 筆（初盤 ${Object.keys(firstMap).length}／覆盤 ${Object.keys(recheckMap).length}／日常回報 ${Object.keys(searchAssetMap).length}）`);
+      const dispSummary = disposedData.length > 0 ? `｜已處分備查 ${disposedData.length.toLocaleString()} 筆` : "";
+      onMasterLoaded(`✅ 同步完成【${activePeriod}】！應盤 ${allData.length.toLocaleString()} 筆${dispSummary}（初盤 ${Object.keys(firstMap).length}／覆盤 ${Object.keys(recheckMap).length}／清標通報 ${Object.keys(disposedActionMap).length}）`);
       playBeep(900);
     } catch (err) {
       cloudSyncBtn.disabled = false;
@@ -1928,6 +2041,7 @@
         recheckMap = res.recheckMap || {};
         transferMap = res.transferMap || {};
         searchAssetMap = res.searchAssetMap || {};
+        disposedActionMap = res.disposedActionMap || {};
         document.getElementById('periodBadge').innerText = `📅 ${activePeriod}`;
         renderScheduleBanner();
         if (allData.length > 0) {
@@ -1940,7 +2054,7 @@
           renderDeptProgressModal();
         }
         if (!silent) {
-          showStatus(`✅ 已更新【${activePeriod}】！（初盤 ${Object.keys(firstMap).length}／覆盤 ${Object.keys(recheckMap).length}／日常回報 ${Object.keys(searchAssetMap).length}）`, allData.length > 0);
+          showStatus(`✅ 已更新【${activePeriod}】！（初盤 ${Object.keys(firstMap).length}／覆盤 ${Object.keys(recheckMap).length}／日常回報 ${Object.keys(searchAssetMap).length}／清標通報 ${Object.keys(disposedActionMap).length}）`, allData.length > 0);
         }
       } else if (!silent) {
         showStatus("⚠️ 同步進度失敗：" + (res.msg || ""), allData.length > 0);
@@ -2690,10 +2804,18 @@
     const queryNorm = query.replace(/[-_,.\s]/g, "");
 
     const matched = [];
+    let matchedDisposedCount = 0;
     for (let i = 0; i < allData.length; i++) {
       const item = allData[i];
       if (item.searchStr.includes(query) || (queryNorm && item.searchStrNorm.includes(queryNorm))) {
         matched.push(item);
+      }
+    }
+    for (let i = 0; i < disposedData.length; i++) {
+      const item = disposedData[i];
+      if (item.searchStr.includes(query) || (queryNorm && item.searchStrNorm.includes(queryNorm))) {
+        matched.push(item);
+        matchedDisposedCount++;
       }
     }
 
@@ -2701,6 +2823,8 @@
       matched.sort((a, b) => {
         const exactDiff = (b.normId === queryNorm.toUpperCase() ? 1 : 0) - (a.normId === queryNorm.toUpperCase() ? 1 : 0);
         if (exactDiff !== 0) return exactDiff;
+        const dispDiff = (a.isDisposed ? 1 : 0) - (b.isDisposed ? 1 : 0);
+        if (dispDiff !== 0) return dispDiff;
         return b.amountNum - a.amountNum;
       });
     } else {
@@ -2709,16 +2833,20 @@
 
     const displayList = matched.slice(0, 60);
     toolbarEl.style.display = "flex";
-    toolbarEl.innerHTML = `<span>🔎 找到 ${matched.length.toLocaleString()} 筆符合「${escapeHtml(rawQuery)}」${matched.length > 60 ? "（顯示前 60 筆最相關）" : ""}</span>`;
+    const dispMatchHint = matchedDisposedCount > 0 ? `（含 <strong style="color:#991b1b;">${matchedDisposedCount.toLocaleString()} 筆已除帳/處分資產</strong>，不計入盤點率）` : "";
+    toolbarEl.innerHTML = `<span>🔎 找到 ${matched.length.toLocaleString()} 筆符合「${escapeHtml(rawQuery)}」${dispMatchHint}${matched.length > 60 ? "｜顯示前 60 筆最相關" : ""}</span>`;
     renderCards(displayList, query, queryNorm);
   }
 
   function scoreMatch(item, queryNorm, dept, cust) {
     let score = 0;
-    if (queryNorm && item.normId === queryNorm.toUpperCase()) score += 1000;
-    else if (queryNorm && item.normId.includes(queryNorm.toUpperCase())) score += 300;
-    if (dept && item.dept === dept) score += 100;
-    if (dept && cust && item.dept === dept && matchCustodian(item.custodian, cust)) score += 50;
+    if (queryNorm && item.normId === queryNorm.toUpperCase()) score += (item.isDisposed ? 950 : 1000);
+    else if (queryNorm && item.normId.includes(queryNorm.toUpperCase())) score += (item.isDisposed ? 250 : 300);
+    if (!item.isDisposed) {
+      score += 20;
+      if (dept && item.dept === dept) score += 100;
+      if (dept && cust && item.dept === dept && matchCustodian(item.custodian, cust)) score += 50;
+    }
     return score;
   }
 
@@ -2735,6 +2863,76 @@
     }
 
     const htmlParts = items.map(item => {
+      // ⛔ 已處分／已除帳資產：獨立紅灰警示卡片，隱藏原本盤點鈕，僅提供「清標／異常」雙按鈕（不計入盤點率）
+      if (item.isDisposed) {
+        const dRec = disposedActionMap[item.normId];
+        let dStatusBadge = "";
+        let dRecordStrip = "";
+        if (dRec) {
+          const isCleared = String(dRec[0] || "").indexOf("堪用留用") !== -1;
+          dStatusBadge = isCleared
+            ? `<span class="tag tag-cleared">✂️ 已清標留用 (${escapeHtml(dRec[1])})</span>`
+            : `<span class="tag tag-disposed-warn">🚨 已通報總務・${escapeHtml(dRec[3] || "待處理")} (${escapeHtml(dRec[1])})</span>`;
+          dRecordStrip = `<div class="alert-strip yellow">📌 最新清標／通報紀錄：【${escapeHtml(dRec[0])}】｜總務狀態：<strong>${escapeHtml(dRec[3] || "待處理")}</strong> (${escapeHtml(dRec[1])})${dRec[2] ? "｜位置/說明：" + escapeHtml(dRec[2]) : ""}</div>`;
+        }
+
+        const dispDetailParts = [];
+        if (item.disposalStatus) dispDetailParts.push(item.disposalStatus);
+        if (item.disposalDate) dispDetailParts.push("處分日：" + item.disposalDate);
+        if (item.note) dispDetailParts.push("原註記：" + item.note);
+        const dispDetailLine = dispDetailParts.length > 0
+          ? `<br><span style="font-weight:600;">處分／註記資訊：${escapeHtml(dispDetailParts.join("｜"))}</span>`
+          : "";
+
+        const dispFields = [
+          { label: "品名", val: item.assetName },
+          { label: "取得金額", val: formatMoney(item.acqAmount), isMoney: true },
+          { label: "原管理部門", val: item.dept },
+          { label: "原保管人", val: item.custodian },
+          { label: "原區域 / 所在地", val: [item.area ? `區域 ${item.area}` : "", item.location].filter(Boolean).join(" / ") },
+          { label: "取得日", val: item.acqDate },
+          { label: "原狀態註記", val: item.note }
+        ];
+        if (item.disposalStatus || item.disposalDate) {
+          dispFields.push({ label: "處分狀態 / 日期", val: [item.disposalStatus, item.disposalDate].filter(Boolean).join(" / ") });
+        }
+
+        const dispFieldsHtml = dispFields.map(f => {
+          const valStr = f.val || "—";
+          const isHit = query && (
+            valStr.toLowerCase().includes(query) ||
+            (queryNorm && valStr.toLowerCase().replace(/[-_,.\s]/g, "").includes(queryNorm))
+          );
+          const cls = isHit ? "field-box highlight" : (f.isMoney ? "field-box money-box" : "field-box");
+          return `<div class="${cls}"><span class="field-label">${escapeHtml(f.label)}</span><span class="field-val">${escapeHtml(valStr)}</span></div>`;
+        }).join("");
+
+        const dispLocId = `loc_${item.uid}`;
+        return `
+          <div class="asset-card is-disposed-card">
+            <div class="card-top">
+              <span class="asset-id-title" style="color:#7f1d1d;">⛔ ${escapeHtml(item.assetId)}</span>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                <span class="tag tag-disposed">⛔ 帳上已報廢／處分（免盤）</span>
+                ${dStatusBadge}
+              </div>
+            </div>
+            <div class="alert-strip disposed-alert">
+              ⛔ <strong>【非現存資產・不計入盤點率】</strong>此資產在帳上已除帳／處分，無須納入盤點。若現場仍有實物，請撕除或以奇異筆劃除舊標籤，或回報總務確認！${dispDetailLine}
+            </div>
+            ${dRecordStrip}
+            <div class="fields-grid">${dispFieldsHtml}</div>
+            <div class="loc-row">
+              <input type="text" id="${dispLocId}" value="${escapeHtml(defaultLoc)}" placeholder="現場實際存放位置／說明（按下方按鈕會自動帶入確認視窗）">
+            </div>
+            <div class="disposed-action-grid">
+              <button class="btn-inv disposed-clear" onclick="openDisposedActionModal('${item.uid}', '堪用留用(已撕標/劃除)', this)">✂️ 堪用留用（已撕除／劃除舊標籤）</button>
+              <button class="btn-inv disposed-anomaly" onclick="openDisposedActionModal('${item.uid}', '實物復現(需總務確認)', this)">🚨 實物復現／需總務確認</button>
+            </div>
+          </div>
+        `;
+      }
+
       const fRec = firstMap[item.normId];
       const rRec = recheckMap[item.normId];
       const tRec = transferMap[item.normId];
@@ -3422,6 +3620,172 @@
     }
   }
 
+  // ---------- ⛔ 已處分／已除帳資產：清標留用／實物復現 異常確認彈窗 ----------
+  function openDisposedActionModal(uid, actionType, btnEl) {
+    const item = disposedData.find(d => d.uid === uid);
+    if (!item) return alert("找不到該筆已處分資產資料");
+
+    const isTagCleared = (actionType === "堪用留用(已撕標/劃除)");
+    const userId = getUserIdentity();
+    pendingDisposedSubmit = { item, actionType, btnEl, isTagCleared };
+
+    const box = document.getElementById('disposedActionBox');
+    const titleEl = document.getElementById('disposedActionTitle');
+    const confirmBanner = document.getElementById('disposedConfirmBanner');
+    const confirmBtn = document.getElementById('disposedActionConfirmBtn');
+    const locEl = document.getElementById('disposedActualLoc');
+
+    if (isTagCleared) {
+      box.className = "modal-box slate-top";
+      titleEl.innerText = "✂️ 確認【堪用留用・已清標】";
+      confirmBanner.innerText = "⚠️ 異常回報確認：此資產帳上已報廢／處分。請確認您已「當場撕除或以奇異筆劃除舊標籤」，送出後將記錄於「已除帳清標紀錄」（自動標記已結案，不計入盤點率）。";
+      confirmBtn.style.background = "#334155";
+      confirmBtn.innerText = "✅ 確認已撕除／劃除標籤並送出";
+      locEl.placeholder = "請填寫目前擺放位置（例：新竹6F-3 總務區，堪用留用已劃除舊標籤）";
+    } else {
+      box.className = "modal-box red-top";
+      titleEl.innerText = "🚨 異常回報【已除帳實物復現】";
+      confirmBanner.innerText = "⚠️ 異常回報確認：此資產帳上已報廢／處分，現場卻掃到實物且尚未清標。確定要通報總務確認處理嗎？（將寫入「已除帳清標紀錄」，不計入盤點率）";
+      confirmBtn.style.background = "#991b1b";
+      confirmBtn.innerText = "✅ 確認通報總務核查";
+      locEl.placeholder = "請填寫目前擺放位置與現場狀況（例：頭份廠2F機台旁，金屬銘牌無法撕除）";
+    }
+
+    const dispMeta = [item.disposalStatus, item.disposalDate ? "處分日：" + item.disposalDate : ""].filter(Boolean).join("｜") || "帳上已除帳／處分";
+    document.getElementById('disposedActionInfo').innerHTML = `
+      <div><strong>資產編號：</strong>${escapeHtml(item.assetId)}（${escapeHtml(item.assetName)}）</div>
+      <div><strong>原屬歸屬：</strong>原管理部門 <strong>${escapeHtml(item.dept || "未填")}</strong> ／ 原保管人 <strong>${escapeHtml(item.custodian || "未填")}</strong></div>
+      <div><strong>處分狀態：</strong><strong style="color:#991b1b;">${escapeHtml(dispMeta)}</strong></div>
+      <div><strong>紀錄去向：</strong>獨立寫入<strong>「已除帳清標紀錄」分頁</strong>（不計入初盤／覆盤進度）</div>
+    `;
+
+    const cardLocEl = document.getElementById(`loc_${uid}`);
+    locEl.value = (cardLocEl && cardLocEl.value.trim()) ? cardLocEl.value.trim() : invLocEl.value.trim();
+    populateDeptOptionsInto(document.getElementById('disposedReporterDept'), "-- 請選擇回報人部門（選填） --", userId.repDept);
+    const defaultName = (currentStage === "覆盤" && auditorNameEl.value.trim()) ? auditorNameEl.value.trim() : userId.repName;
+    document.getElementById('disposedReporterName').value = defaultName || "";
+
+    document.getElementById('disposedActionModal').classList.add('open');
+    setTimeout(() => locEl.focus(), 80);
+  }
+
+  document.getElementById('disposedActionCancelBtn').addEventListener('click', () => {
+    document.getElementById('disposedActionModal').classList.remove('open');
+    pendingDisposedSubmit = null;
+  });
+
+  document.getElementById('disposedActionConfirmBtn').addEventListener('click', () => {
+    if (!pendingDisposedSubmit) return;
+    const ctx = pendingDisposedSubmit;
+    const actualLoc = document.getElementById('disposedActualLoc').value.trim();
+    const repDept = (document.getElementById('disposedReporterDept').value || "").trim().toUpperCase();
+    const repName = document.getElementById('disposedReporterName').value.trim();
+
+    if (!actualLoc) {
+      alert("⚠️ 請填寫「現場實際存放位置／說明」，方便總務留底或現場追蹤！");
+      document.getElementById('disposedActualLoc').focus();
+      return;
+    }
+    if (!repName) {
+      alert("⚠️ 請填寫「回報人姓名」，方便總務後續核對！");
+      document.getElementById('disposedReporterName').focus();
+      return;
+    }
+
+    safeSetLS('searchReporterDept', repDept);
+    safeSetLS('searchReporterName', repName);
+
+    const cardLocEl = document.getElementById(`loc_${ctx.item.uid}`);
+    if (cardLocEl) cardLocEl.value = actualLoc;
+
+    document.getElementById('disposedActionModal').classList.remove('open');
+    pendingDisposedSubmit = null;
+
+    executeDisposedSubmit(ctx.item, ctx.actionType, ctx.btnEl, {
+      actualLocation: actualLoc,
+      sourceMode: currentStage + "模式",
+      reporterDept: repDept,
+      reporterName: repName
+    }, false);
+  });
+
+  async function executeDisposedSubmit(item, actionType, btnEl, meta, forceWrite) {
+    if (btnEl) btnEl.disabled = true;
+    showStatus(`🔄 正在取得定位並寫入「已除帳清標紀錄」：${item.assetId} → ${actionType}...`, false);
+
+    await tryQuickGpsFix_(2000);
+
+    const payload = {
+      actionType,
+      assetId: item.assetId,
+      assetName: item.assetName,
+      acqDate: item.acqDate,
+      acqAmount: item.acqAmount,
+      origDept: item.dept,
+      origCustodian: item.custodian,
+      origArea: item.area,
+      origLocation: item.location,
+      origNote: item.note,
+      disposalStatus: item.disposalStatus || "",
+      disposalDate: item.disposalDate || "",
+      actualLocation: meta.actualLocation || "",
+      sourceMode: meta.sourceMode || "",
+      reporterDept: meta.reporterDept || "",
+      reporterName: meta.reporterName || "",
+      lat: currentGps.lat,
+      lng: currentGps.lng,
+      accuracy: currentGps.accuracy
+    };
+
+    try {
+      const res = await callBackend("submitDisposedRecordToSheet", { payload, forceWrite });
+      if (btnEl) btnEl.disabled = false;
+
+      if (res.status === 'duplicate') {
+        const ok = confirm(
+          `⚠️ 重複已除帳清標／異常回報提醒！\n\n` +
+          `資產編號：${item.assetId}\n` +
+          `前次處置：${res.prevStatus}\n` +
+          `總務狀態：${res.prevProcessStatus}\n` +
+          `前次時間：${res.prevTime}\n` +
+          (res.prevNote ? `前次說明：${res.prevNote}\n` : ``) +
+          `\n確定要再新增一筆紀錄至「已除帳清標紀錄」嗎？`
+        );
+        if (ok) {
+          executeDisposedSubmit(item, actionType, btnEl, meta, true);
+        } else {
+          showStatus(`ℹ️ 已取消重複寫入 (${item.assetId})`, true);
+        }
+      } else if (res.status === 'success') {
+        disposedActionMap[item.normId] = [
+          res.actionType || actionType,
+          res.shortStamp,
+          res.actualLocation || meta.actualLocation || "",
+          res.processStatus || "待處理",
+          res.finalStatus || actionType
+        ];
+        saveToIndexedDB();
+        rerenderCurrentView();
+
+        let gpsHint = "";
+        if (res.gpsAddress && res.gpsAddress !== "未取得定位") {
+          lastResolvedGpsAddress = res.gpsAddress;
+          if (currentGps.accuracy !== "") {
+            updateGpsUi_(`📍 GPS 已定位（誤差約 ${currentGps.accuracy} 公尺）｜${res.gpsAddress}`, "ok");
+          }
+          gpsHint = `｜📍 ${res.gpsAddress}`;
+        }
+        showStatus(`✅ 已寫入【已除帳清標紀錄】！${item.assetId} → ${res.finalStatus}（狀態：${res.processStatus}・不計入盤點率）${gpsHint}`, true);
+        playBeep(1100);
+      } else {
+        showStatus(`❌ 寫入「已除帳清標紀錄」失敗：${res.msg}`, allData.length > 0);
+      }
+    } catch (err) {
+      if (btnEl) btnEl.disabled = false;
+      showStatus(`❌ 連線錯誤：${err.message}`, allData.length > 0);
+    }
+  }
+
   // ---------- 統一上傳執行 ----------
   async function executeSubmit(item, status, btnEl, meta, forceWrite) {
     if (btnEl) btnEl.disabled = true;
@@ -3544,10 +3908,12 @@
       try { db.transaction([STORE_NAME], "readwrite").objectStore(STORE_NAME).delete("currentMaster"); } catch (e) {}
     }
     allData = [];
+    disposedData = [];
     firstMap = {};
     recheckMap = {};
     transferMap = {};
     searchAssetMap = {};
+    disposedActionMap = {};
     viewingUninvOnly = false;
     populateDeptSelect("");
     syncDeptCustodianLock("");
