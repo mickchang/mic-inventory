@@ -511,6 +511,7 @@
     .asset-card.is-done { border-left: 6px solid #16a34a; }
     .asset-card.is-rc-done { border-left: 6px solid var(--recheck); }
     .asset-card.is-search-card { border-left: 6px solid var(--search); }
+    .asset-card.is-self-card { border-left: 6px solid var(--primary); background: #f8fbff; }
 
     .card-top {
       display: flex;
@@ -534,7 +535,38 @@
     .tag-rc-done { background: #ede9fe; color: #5b21b6; }
     .tag-transfer { background: #cffafe; color: #155e75; }
     .tag-search { background: #ccfbf1; color: #115e59; }
+    .tag-self { background: #dbeafe; color: #1e40af; }
+    .tag-daily { background: #fef3c7; color: #92400e; }
     .tag-todo { background: #f1f5f9; color: #475569; }
+    .inline-switch-btn {
+      display: inline-block;
+      margin-left: 6px;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1.5px solid var(--primary);
+      background: #fff;
+      color: var(--primary);
+      font-size: 0.78rem;
+      font-weight: 800;
+      cursor: pointer;
+      vertical-align: middle;
+    }
+    .inline-switch-btn:active { transform: scale(0.97); }
+    .modal-box.amber-top { border-top-color: #d97706; }
+    .modal-box.amber-top .modal-title { color: #b45309; }
+    .modal-box.amber-top .modal-info { background: #fffbeb; border-color: #fcd34d; color: #78350f; }
+    .modal-box.slate-top { border-top-color: #475569; }
+    .modal-box.slate-top .modal-title { color: #334155; }
+    .modal-box.slate-top .modal-info { background: #f8fafc; border-color: #cbd5e1; color: #1e293b; }
+    .modal-box.red-top { border-top-color: #b91c1c; }
+    .modal-box.red-top .modal-title { color: #b91c1c; }
+    .modal-box.red-top .modal-info { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
+    .modal-box.teal-top .modal-field select,
+    .modal-box.amber-top .modal-field select,
+    .modal-box.slate-top .modal-field select,
+    .modal-box.red-top .modal-field select {
+      border-color: #94a3b8;
+    }
     .tag-match { background: #dbeafe; color: #1e40af; }
     .tag-warn { background: #fef3c7; color: #92400e; }
     .tag-cross { background: #fee2e2; color: #991b1b; }
@@ -826,7 +858,7 @@
     </button>
     <button id="tabSearch" class="stage-tab search-tab-wide" onclick="switchStage('搜尋資產')">
       <span>🔎 搜尋資產模式</span>
-      <span class="tab-sub">快查 5 萬筆保管人・待修／閒置／待報廢／待移轉</span>
+      <span class="tab-sub">日常查找・獨立寫入「搜尋資產」分頁（不計盤點進度）</span>
     </button>
   </div>
 
@@ -1013,6 +1045,12 @@
       <label id="transferLocLabel" for="transferActualLoc">實際存放位置（選填）</label>
       <input type="text" id="transferActualLoc" placeholder="例如：新竹6F-1會議室、頭份廠2F...">
     </div>
+    <div class="modal-field" id="transferExecDeptRow" style="display:none;">
+      <label for="transferExecDept">回報人部門（選填）</label>
+      <select id="transferExecDept">
+        <option value="">-- 請選擇回報人部門（選填） --</option>
+      </select>
+    </div>
     <div class="modal-field">
       <label id="transferUserLabel" for="transferExecUser">登記／執行人姓名（選填，方便總務追蹤）</label>
       <input type="text" id="transferExecUser" placeholder="請輸入您的姓名">
@@ -1020,6 +1058,36 @@
     <div class="modal-actions">
       <button type="button" class="btn btn-outline transfer-btn" id="transferCancelBtn">取消</button>
       <button type="button" class="btn" style="background:#0e7490;" id="transferConfirmBtn">✅ 確認登記待移轉</button>
+    </div>
+  </div>
+</div>
+
+<!-- 🔎 搜尋資產模式：日常狀態回報彈窗（故障待修／閒置／待報廢 → 獨立寫入「搜尋資產」分頁） -->
+<div id="searchReportModal" class="modal-backdrop">
+  <div id="searchReportBox" class="modal-box amber-top">
+    <h3 id="searchReportTitle" class="modal-title">🔧 日常狀態回報</h3>
+    <div id="searchReportInfo" class="modal-info"></div>
+    <div class="modal-field">
+      <label id="searchReportReasonLabel" for="searchReportReason">實際存放位置／異常原因 *</label>
+      <textarea id="searchReportReason" rows="2" placeholder="請說明目前位置與狀況原因..."></textarea>
+    </div>
+    <div class="modal-field">
+      <label for="searchReportDept">回報人部門（選填）</label>
+      <select id="searchReportDept">
+        <option value="">-- 請選擇回報人部門（選填） --</option>
+      </select>
+    </div>
+    <div class="modal-field">
+      <label for="searchReportName">回報人姓名（必填，方便總務聯繫追蹤）*</label>
+      <input type="text" id="searchReportName" placeholder="請輸入您的姓名">
+    </div>
+    <div id="searchReportSelfTip" style="display:none; font-size:0.8rem; color:#1e40af; background:#eff6ff; border:1px solid #bfdbfe; border-radius:7px; padding:7px 9px; margin-bottom:8px;">
+      💡 若您正在進行年中／年終正式盤點，請改用
+      <button type="button" class="inline-switch-btn" onclick="closeSearchReportAndGoFirst()">切回初盤模式</button>
+    </div>
+    <div class="modal-actions">
+      <button type="button" class="btn btn-outline" id="searchReportCancelBtn">取消</button>
+      <button type="button" class="btn" id="searchReportConfirmBtn" style="background:#d97706;">✅ 送出至「搜尋資產」</button>
     </div>
   </div>
 </div>
@@ -1065,6 +1133,7 @@
   let firstMap = {};
   let recheckMap = {};
   let transferMap = {};
+  let searchAssetMap = {};
 
   let currentStage = "初盤"; // "初盤" | "覆盤" | "搜尋資產"
   let recheckUnlocked = false;
@@ -1073,6 +1142,7 @@
   let uninvRenderLimit = 80;
   let pendingCrossSubmit = null;
   let pendingTransferSubmit = null;
+  let pendingSearchReport = null;
 
   let pendingRestoreDept = "";
   let pendingRestoreCust = "";
@@ -1224,6 +1294,7 @@
         else if (action === "getMasterChunk") runner.getMasterChunk(args.startDataIndex, args.chunkSize);
         else if (action === "getInventoriedStatusMap") runner.getInventoriedStatusMap();
         else if (action === "submitInventoryToSheet") runner.submitInventoryToSheet(args.payload, args.forceWrite);
+        else if (action === "submitSearchAssetToSheet") runner.submitSearchAssetToSheet(args.payload, args.forceWrite);
         else if (action === "recognizeVoiceWithGemini") runner.recognizeVoiceWithGemini(args.base64Audio, args.mimeType);
         else if (action === "recognizeImageWithGemini") runner.recognizeImageWithGemini(args.base64Image);
         else reject(new Error("未知的動作：" + action));
@@ -1313,7 +1384,7 @@
     if (currentStage === "搜尋資產") {
       el.className = "schedule-banner sched-search";
       const totalLabel = allData.length > 0 ? allData.length.toLocaleString() : "5 萬+";
-      el.innerHTML = `<span>🔎 【搜尋資產模式】免選部門，直接快查 ${totalLabel} 筆保管人</span><span>🔄 待移轉不計初盤｜可標記待修／閒置／待報廢</span>`;
+      el.innerHTML = `<span>🔎 【搜尋資產模式】日常查找 ${totalLabel} 筆（不計盤點進度）</span><span>📄 4 項動作皆獨立寫入「搜尋資產」分頁</span>`;
       return;
     }
 
@@ -1447,6 +1518,54 @@
     return { depts, deptCounts };
   }
 
+  function safeGetLS(key) {
+    try { return localStorage.getItem(key) || ""; } catch (e) { return ""; }
+  }
+
+  function safeSetLS(key, val) {
+    try {
+      if (val) localStorage.setItem(key, val);
+      else localStorage.removeItem(key);
+    } catch (e) {}
+  }
+
+  function getUserIdentity() {
+    const dept = (invDeptEl.value || safeGetLS('invDept')).trim().toUpperCase();
+    const rawName = (invNameEl.value || safeGetLS('invName')).trim();
+    const cust = (rawName === "(未填保管人)") ? "" : rawName;
+    const repDept = (safeGetLS('searchReporterDept') || dept).trim().toUpperCase();
+    const repName = (safeGetLS('searchReporterName') || cust).trim();
+    return { dept, cust, repDept, repName };
+  }
+
+  function getAssetOwnership(item) {
+    const { dept, cust } = getUserIdentity();
+    if (!dept) {
+      return { code: "unknown", label: "未設定身分", badgeText: "🔎 未設定身分", cssClass: "tag-todo" };
+    }
+    if (item.dept === dept) {
+      if (cust && matchCustodian(item.custodian, cust)) {
+        return { code: "self", label: "本人資產", badgeText: "🙋 本人資產", cssClass: "tag-self" };
+      }
+      if (cust) {
+        return { code: "same_dept", label: "同部門他人", badgeText: "ℹ️ 同部門他人", cssClass: "tag-warn" };
+      }
+      return { code: "same_dept", label: "同部門資產", badgeText: "ℹ️ 同部門資產", cssClass: "tag-warn" };
+    }
+    return { code: "other_dept", label: "他部門資產", badgeText: "🚨 他部門資產", cssClass: "tag-cross" };
+  }
+
+  function populateDeptOptionsInto(selectEl, placeholderText, selectedVal) {
+    if (!selectEl) return;
+    const { depts } = getSortedDeptCounts();
+    let opts = `<option value="">${escapeHtml(placeholderText)}</option>`;
+    for (let i = 0; i < depts.length; i++) {
+      opts += `<option value="${escapeHtml(depts[i])}">${escapeHtml(depts[i])}</option>`;
+    }
+    selectEl.innerHTML = opts;
+    selectEl.value = (selectedVal && depts.indexOf(selectedVal) !== -1) ? selectedVal : "";
+  }
+
   // ==========================================
   // 1. 初盤 / 覆盤 / 搜尋資產 三模式切換
   // ==========================================
@@ -1504,7 +1623,7 @@
     document.getElementById('auditorName').style.display = isRc ? "block" : "none";
 
     if (isSearch) {
-      document.getElementById('searchSecLabel').innerText = "2. 全公司資產快查（免選部門，直接搜 5 萬筆清冊確認保管人）";
+      document.getElementById('searchSecLabel').innerText = "2. 全公司資產快查（日常回報獨立寫入「搜尋資產」分頁，保留總務結案欄位）";
       document.getElementById('keyword').placeholder = "輸入資產編號、品名或保管人姓名...";
     } else {
       document.getElementById('searchSecLabel').innerText = "3. 搜尋與掃描資產（自動忽略 MIC 前綴與連字號 - ）";
@@ -1672,6 +1791,7 @@
           firstMap = getReq.result.firstMap || {};
           recheckMap = getReq.result.recheckMap || {};
           transferMap = getReq.result.transferMap || {};
+          searchAssetMap = getReq.result.searchAssetMap || {};
           onMasterLoaded(`✅ 本機快取就緒：${currentFileName}（${allData.length.toLocaleString()} 筆）`);
           syncStatusOnly(true);
         } else {
@@ -1704,6 +1824,7 @@
         firstMap,
         recheckMap,
         transferMap,
+        searchAssetMap,
         savedAt: Date.now()
       });
     } catch (e) {}
@@ -1758,6 +1879,7 @@
       firstMap = meta.firstMap || {};
       recheckMap = meta.recheckMap || {};
       transferMap = meta.transferMap || {};
+      searchAssetMap = meta.searchAssetMap || {};
       renderScheduleBanner();
 
       const colMap = detectColMap(headers);
@@ -1784,7 +1906,7 @@
       saveToIndexedDB();
       cloudSyncBtn.disabled = false;
       setTimeout(() => { progWrap.style.display = "none"; }, 800);
-      onMasterLoaded(`✅ 同步完成【${activePeriod}】！載入 ${allData.length.toLocaleString()} 筆（初盤 ${Object.keys(firstMap).length} 筆／覆盤 ${Object.keys(recheckMap).length} 筆／待移轉 ${Object.keys(transferMap).length} 筆）`);
+      onMasterLoaded(`✅ 同步完成【${activePeriod}】！載入 ${allData.length.toLocaleString()} 筆（初盤 ${Object.keys(firstMap).length}／覆盤 ${Object.keys(recheckMap).length}／日常回報 ${Object.keys(searchAssetMap).length}）`);
       playBeep(900);
     } catch (err) {
       cloudSyncBtn.disabled = false;
@@ -1805,6 +1927,7 @@
         firstMap = res.firstMap || {};
         recheckMap = res.recheckMap || {};
         transferMap = res.transferMap || {};
+        searchAssetMap = res.searchAssetMap || {};
         document.getElementById('periodBadge').innerText = `📅 ${activePeriod}`;
         renderScheduleBanner();
         if (allData.length > 0) {
@@ -1817,7 +1940,7 @@
           renderDeptProgressModal();
         }
         if (!silent) {
-          showStatus(`✅ 已更新【${activePeriod}】！（初盤 ${Object.keys(firstMap).length} 筆／覆盤 ${Object.keys(recheckMap).length} 筆／待移轉 ${Object.keys(transferMap).length} 筆）`, allData.length > 0);
+          showStatus(`✅ 已更新【${activePeriod}】！（初盤 ${Object.keys(firstMap).length}／覆盤 ${Object.keys(recheckMap).length}／日常回報 ${Object.keys(searchAssetMap).length}）`, allData.length > 0);
         }
       } else if (!silent) {
         showStatus("⚠️ 同步進度失敗：" + (res.msg || ""), allData.length > 0);
@@ -2553,8 +2676,8 @@
         listEl.innerHTML = `
           <div class="search-empty-hint">
             <strong>🔎 搜尋資產模式已就緒（共 ${allData.length.toLocaleString()} 筆清冊）</strong><br>
-            請直接輸入<strong>資產編號、品名或保管人姓名</strong>，或點擊「即時秒掃／AI拍純字／語音辨識」，秒查是誰保管。<br>
-            找到資產後可直接標記 <strong>「🔧 故障待修／📦 閒置／🗑️ 待報廢」</strong>，或點 <strong>「🔄 待移轉」</strong> 登記新保管部門與姓名（待移轉不計入初盤進度）。
+            此模式供<strong>平常查找資產保管人</strong>與<strong>日常異常回報</strong>使用：4 顆按鈕（故障待修／閒置／待報廢／待移轉）將<strong>獨立寫入「搜尋資產」分頁</strong>（不計入初盤／覆盤進度，亦保留總務處理狀態不清空）。<br>
+            <span style="display:inline-block;margin-top:6px;">若要執行年中／年終正式盤點，請點 <button type="button" class="inline-switch-btn" onclick="switchStage('初盤')">切回初盤模式</button></span>
           </div>
         `;
       } else {
@@ -2615,13 +2738,18 @@
       const fRec = firstMap[item.normId];
       const rRec = recheckMap[item.normId];
       const tRec = transferMap[item.normId];
+      const sRec = searchAssetMap[item.normId];
+      const ownInfo = isSearchMode ? getAssetOwnership(item) : null;
 
       const isCrossDept = !isSearchMode && Boolean(dept) && (item.dept !== dept);
       const isSameDeptDiffCust = !isSearchMode && !isRcStage && (mode === "dept_cust") && (item.dept === dept) && !matchCustodian(item.custodian, cust);
 
       let cardClass = "asset-card";
       if (isSearchMode) {
-        cardClass += " is-search-card";
+        if (ownInfo.code === "self") cardClass += " is-self-card";
+        else if (ownInfo.code === "other_dept") cardClass += " is-cross";
+        else if (ownInfo.code === "same_dept") cardClass += " is-same-dept-other";
+        else cardClass += " is-search-card";
       } else {
         if (isCrossDept) cardClass += " is-cross";
         else if (isSameDeptDiffCust) cardClass += " is-same-dept-other";
@@ -2633,11 +2761,24 @@
       let alertStrip = "";
 
       if (isSearchMode) {
-        scopeTag = `<span class="tag tag-search">🔎 快查結果</span>`;
-        if (tRec) {
-          const targetDesc = [tRec[2], tRec[3]].filter(Boolean).join(" / ") || "已登記";
-          alertStrip = `<div class="alert-strip teal">🔄 已登記待移轉：新保管【${escapeHtml(targetDesc)}】(${escapeHtml(tRec[1])})${tRec[4] ? "｜位置：" + escapeHtml(tRec[4]) : ""}</div>`;
+        scopeTag = `<span class="tag ${ownInfo.cssClass}">${escapeHtml(ownInfo.badgeText)}</span>`;
+        let ownStrip = "";
+        if (ownInfo.code === "self") {
+          ownStrip = `<div class="alert-strip blue">🙋 這是您本人名下的資產！目前回報會獨立寫入<strong>「搜尋資產」分頁</strong>（不計入盤點率）。若要正式盤點請 <button type="button" class="inline-switch-btn" onclick="switchStage('初盤')">切回初盤模式</button></div>`;
+        } else if (ownInfo.code === "other_dept") {
+          ownStrip = `<div class="alert-strip red">🚨 此為他部門資產（<strong>${escapeHtml(item.dept || "未填")} ／ ${escapeHtml(item.custodian || "未填")}</strong>），送出時將強制填寫「實際存放位置／原因」與「回報人姓名」，寫入「搜尋資產」分頁。</div>`;
+        } else if (ownInfo.code === "same_dept") {
+          ownStrip = `<div class="alert-strip yellow">ℹ️ 同部門資產（原保管：${escapeHtml(item.custodian || "未填")}），可協助日常回報（寫入「搜尋資產」分頁，不計入盤點進度）。</div>`;
+        } else {
+          ownStrip = `<div class="alert-strip teal">ℹ️ 目前未設定個人身分：可直接查找與回報（獨立寫入「搜尋資產」分頁），若要正式盤點請 <button type="button" class="inline-switch-btn" onclick="switchStage('初盤')">前往初盤模式</button></div>`;
         }
+        let latestDailyStrip = "";
+        if (sRec) {
+          const targetTxt = (sRec[2] || sRec[3]) ? `｜新保管：${escapeHtml([sRec[2], sRec[3]].filter(Boolean).join("/"))}` : "";
+          const noteTxt = sRec[4] ? `｜位置/原因：${escapeHtml(sRec[4])}` : "";
+          latestDailyStrip = `<div class="alert-strip purple" style="background:#fffbeb;border-color:#fcd34d;color:#92400e;">📌 最新日常回報：【${escapeHtml(sRec[0])}】｜處理狀態：<strong>${escapeHtml(sRec[5] || "待處理")}</strong> (${escapeHtml(sRec[1])})${targetTxt}${noteTxt}</div>`;
+        }
+        alertStrip = ownStrip + latestDailyStrip;
       } else if (isRcStage) {
         if (isCrossDept) {
           scopeTag = `<span class="tag tag-cross">🚨 跨部門資產</span>`;
@@ -2697,25 +2838,25 @@
       }).join("");
 
       if (isSearchMode) {
-        const searchPrefillLoc = (fRec && fRec[2]) ? fRec[2]
-          : (tRec && tRec[4]) ? tRec[4]
-          : defaultLoc;
         const searchLocId = `loc_${item.uid}`;
+        const dailyBadge = sRec
+          ? `<span class="tag tag-daily">日常：${escapeHtml(sRec[0])}・${escapeHtml(sRec[5] || "待處理")}</span>`
+          : "";
         return `
           <div class="${cardClass}">
             <div class="card-top">
               <span class="asset-id-title">🏷️ ${escapeHtml(item.assetId)}</span>
-              <div style="display:flex; gap:5px; flex-wrap:wrap;">${scopeTag}${firstBadge}${rcBadge}</div>
+              <div style="display:flex; gap:5px; flex-wrap:wrap;">${scopeTag}${firstBadge}${rcBadge}${dailyBadge}</div>
             </div>
             ${alertStrip}
             <div class="fields-grid">${fieldsHtml}</div>
             <div class="loc-row">
-              <input type="text" id="${searchLocId}" value="${escapeHtml(searchPrefillLoc)}" placeholder="實際存放位置／備註（選填，如：新竹6F-3、異常原因）">
+              <input type="text" id="${searchLocId}" value="${escapeHtml(defaultLoc)}" placeholder="先填實際存放位置／異常原因（選填，按下方按鈕會自動帶入視窗）">
             </div>
             <div class="search-action-grid">
-              <button class="btn-inv repair" onclick="handleInventoryClick('${item.uid}', '故障待修', this)">🔧 故障待修</button>
-              <button class="btn-inv idle" onclick="handleInventoryClick('${item.uid}', '閒置', this)">📦 閒置</button>
-              <button class="btn-inv scrap" onclick="handleInventoryClick('${item.uid}', '待報廢', this)">🗑️ 待報廢</button>
+              <button class="btn-inv repair" onclick="openSearchReportModal('${item.uid}', '故障待修', this)">🔧 故障待修</button>
+              <button class="btn-inv idle" onclick="openSearchReportModal('${item.uid}', '閒置', this)">📦 閒置</button>
+              <button class="btn-inv scrap" onclick="openSearchReportModal('${item.uid}', '待報廢', this)">🗑️ 待報廢</button>
               <button class="btn-inv transfer" onclick="openTransferModal('${item.uid}', this)">🔄 待移轉</button>
             </div>
           </div>
@@ -2941,7 +3082,14 @@
       scopeMode: mode
     };
 
-    const existingT = transferMap[item.normId];
+    const ownInfo = isSearchMode ? getAssetOwnership(item) : null;
+    const isOtherDeptSearch = isSearchMode && ownInfo && ownInfo.code === "other_dept";
+    const userId = getUserIdentity();
+    pendingTransferSubmit.ownershipLabel = ownInfo ? ownInfo.label : "";
+    pendingTransferSubmit.isOtherDeptSearch = isOtherDeptSearch;
+
+    const existingS = isSearchMode ? searchAssetMap[item.normId] : null;
+    const existingT = isSearchMode ? ((existingS && existingS[0] === "待移轉") ? existingS : null) : transferMap[item.normId];
     populateTransferDeptDropdown(existingT ? existingT[2] : "");
     transferNewCustEl.value = existingT ? existingT[3] : "";
 
@@ -2949,29 +3097,42 @@
     const locVal = (cardLocEl && cardLocEl.value.trim()) ? cardLocEl.value.trim() : (existingT && existingT[4] ? existingT[4] : invLocEl.value.trim());
     document.getElementById('transferActualLoc').value = locVal;
 
-    let savedReq = "";
-    try { savedReq = localStorage.getItem('transferRequester') || ""; } catch (e) {}
-    const defaultUser = isRcStage ? auditor : ((cust && cust !== "(未填保管人)") ? cust : savedReq);
+    const execDeptRow = document.getElementById('transferExecDeptRow');
+    const execDeptSel = document.getElementById('transferExecDept');
+    if (isSearchMode) {
+      execDeptRow.style.display = "block";
+      populateDeptOptionsInto(execDeptSel, "-- 請選擇回報人部門（選填） --", userId.repDept);
+    } else {
+      execDeptRow.style.display = "none";
+    }
+
+    const defaultUser = isRcStage
+      ? auditor
+      : (isSearchMode ? (userId.repName || safeGetLS('transferRequester')) : ((cust && cust !== "(未填保管人)") ? cust : safeGetLS('transferRequester')));
     document.getElementById('transferExecUser').value = defaultUser;
 
-    document.getElementById('transferLocLabel').innerText = isCrossDept
-      ? "實際存放位置（跨部門必填）*"
+    const requireLoc = isCrossDept || isOtherDeptSearch;
+    const requireUser = isCrossDept || isRcStage || isSearchMode;
+    document.getElementById('transferLocLabel').innerText = requireLoc
+      ? "實際存放位置（必填：寫清楚廠區／樓層／位置）*"
       : "實際存放位置（選填，例：新竹6F-3、頭份廠2F）";
-    document.getElementById('transferUserLabel').innerText = (isCrossDept || isRcStage)
-      ? "登記／執行人姓名（必填）*"
+    document.getElementById('transferUserLabel').innerText = requireUser
+      ? "登記／回報人姓名（必填，方便總務追蹤）*"
       : "登記／執行人姓名（選填，方便總務追蹤）";
 
     const modeDesc = isSearchMode
-      ? `<strong style="color:#0f766e;">搜尋資產模式 — 獨立登記「待移轉」（不計入初盤／覆盤進度）</strong>`
+      ? `<strong style="color:#0f766e;">寫入獨立「搜尋資產」分頁（總務處理狀態預設「待處理」，不計入盤點進度）</strong>`
       : (isRcStage
         ? `<strong style="color:#5b21b6;">總務覆盤 — 待移轉（計入覆盤進度並寫入待移轉清單）</strong>`
         : `<strong style="color:#1d4ed8;">初盤 — 待移轉（計入初盤進度並寫入待移轉清單）</strong>`);
+    const ownLine = ownInfo ? `<div><strong>歸屬判斷：</strong><span class="tag ${ownInfo.cssClass}">${escapeHtml(ownInfo.badgeText)}</span></div>` : "";
 
     document.getElementById('transferModalInfo').innerHTML = `
       <div><strong>資產編號：</strong>${escapeHtml(item.assetId)}（${escapeHtml(item.assetName)}）</div>
       <div><strong>原屬歸屬：</strong>管理部門 <strong>${escapeHtml(item.dept || "未填")}</strong> ／ 保管人 <strong>${escapeHtml(item.custodian || "未填")}</strong></div>
       <div><strong>帳上位置：</strong>區域 ${escapeHtml(item.area || "—")} ／ 所在地 ${escapeHtml(item.location || "—")}</div>
-      <div><strong>本次模式：</strong>${modeDesc}</div>
+      ${ownLine}
+      <div><strong>紀錄去向：</strong>${modeDesc}</div>
     `;
 
     document.getElementById('transferModal').classList.add('open');
@@ -3002,19 +3163,26 @@
     }
 
     const ctx = pendingTransferSubmit;
-    if (ctx.isCrossDept && !actualLoc) {
-      alert("⚠️ 跨部門資產請務必填寫「實際存放位置」！");
+    // 防呆：阻擋移轉給與原清冊完全相同的部門與保管人
+    if (newDept === (ctx.item.dept || "").toUpperCase() && newCust === (ctx.item.custodian || "").trim()) {
+      alert("⚠️ 新保管部門與新保管人跟原清冊完全相同，請選擇要移轉過去的新對象！");
+      transferNewCustEl.focus();
+      return;
+    }
+
+    if ((ctx.isCrossDept || ctx.isOtherDeptSearch) && !actualLoc) {
+      alert("⚠️ 他部門資產請務必填寫「實際存放位置」！");
       document.getElementById('transferActualLoc').focus();
       return;
     }
-    if ((ctx.isCrossDept || ctx.isRcStage) && !execUser) {
-      alert("⚠️ 請填寫「登記／執行人姓名」！");
+    if ((ctx.isCrossDept || ctx.isRcStage || ctx.isSearchMode) && !execUser) {
+      alert("⚠️ 請填寫「登記／回報人姓名」！");
       document.getElementById('transferExecUser').focus();
       return;
     }
 
     if (execUser) {
-      try { localStorage.setItem('transferRequester', execUser); } catch (e) {}
+      safeSetLS('transferRequester', execUser);
     }
 
     const cardLocEl = document.getElementById(`loc_${ctx.item.uid}`);
@@ -3023,14 +3191,25 @@
     document.getElementById('transferModal').classList.remove('open');
     pendingTransferSubmit = null;
 
+    // 搜尋資產模式 → 獨立寫入「搜尋資產」分頁，不碰「盤點紀錄」
+    if (ctx.isSearchMode) {
+      const repDept = (document.getElementById('transferExecDept').value || "").trim().toUpperCase();
+      safeSetLS('searchReporterDept', repDept);
+      safeSetLS('searchReporterName', execUser);
+      executeSearchAssetSubmit(ctx.item, "待移轉", ctx.btnEl, {
+        newDept,
+        newCust,
+        actualLocation: actualLoc,
+        ownershipLabel: ctx.ownershipLabel || "未設定身分",
+        reporterDept: repDept,
+        reporterName: execUser
+      }, false);
+      return;
+    }
+
     let execDept = "";
     let modeLabel = "";
-    if (ctx.isSearchMode) {
-      let remDept = "";
-      try { remDept = (localStorage.getItem('invDept') || "").trim().toUpperCase(); } catch (e) {}
-      execDept = remDept || ctx.item.dept || "";
-      modeLabel = "搜尋資產-待移轉";
-    } else if (ctx.isRcStage) {
+    if (ctx.isRcStage) {
       execDept = "總務覆盤";
       modeLabel = ctx.isCrossDept ? "覆盤跨部門-待移轉" : (ctx.scopeDept ? `總務覆盤(${ctx.scopeDept})-待移轉` : "總務覆盤-待移轉");
     } else {
@@ -3049,6 +3228,199 @@
       newCust
     }, false);
   });
+
+  // ---------- 🔎 搜尋資產模式：故障待修／閒置／待報廢 回報彈窗 ----------
+  function closeSearchReportAndGoFirst() {
+    document.getElementById('searchReportModal').classList.remove('open');
+    pendingSearchReport = null;
+    switchStage('初盤');
+  }
+
+  function openSearchReportModal(uid, actionType, btnEl) {
+    const item = allData.find(d => d.uid === uid);
+    if (!item) return alert("找不到該筆資產資料");
+
+    const ownInfo = getAssetOwnership(item);
+    const userId = getUserIdentity();
+    const isOtherDept = (ownInfo.code === "other_dept");
+    const reasonRequired = (actionType === "故障待修" || actionType === "待報廢" || isOtherDept);
+
+    pendingSearchReport = {
+      item,
+      actionType,
+      btnEl,
+      ownershipLabel: ownInfo.label,
+      reasonRequired,
+      isOtherDept
+    };
+
+    const box = document.getElementById('searchReportBox');
+    const titleEl = document.getElementById('searchReportTitle');
+    const confirmBtn = document.getElementById('searchReportConfirmBtn');
+    const reasonEl = document.getElementById('searchReportReason');
+    const reasonLbl = document.getElementById('searchReportReasonLabel');
+
+    if (actionType === "故障待修") {
+      box.className = "modal-box amber-top";
+      titleEl.innerText = "🔧 日常回報【故障待修】";
+      confirmBtn.style.background = "#d97706";
+      reasonEl.placeholder = "請簡述故障現象與目前位置（例：新竹6F-3，無法開機／螢幕閃爍）";
+    } else if (actionType === "待報廢") {
+      box.className = "modal-box red-top";
+      titleEl.innerText = "🗑️ 日常回報【待報廢】";
+      confirmBtn.style.background = "#b91c1c";
+      reasonEl.placeholder = "請簡述報廢原因與放置位置（例：已損壞不堪修復，置於6F儲藏區）";
+    } else {
+      box.className = "modal-box slate-top";
+      titleEl.innerText = "📦 日常回報【閒置】";
+      confirmBtn.style.background = "#475569";
+      reasonEl.placeholder = "可填寫目前存放位置或閒置說明（例：頭份廠2F會議室旁，目前無人使用）";
+    }
+
+    reasonLbl.innerText = reasonRequired
+      ? "實際存放位置／異常原因（必填）*"
+      : "實際存放位置／閒置說明（選填）";
+
+    document.getElementById('searchReportInfo').innerHTML = `
+      <div><strong>資產編號：</strong>${escapeHtml(item.assetId)}（${escapeHtml(item.assetName)}）</div>
+      <div><strong>原屬歸屬：</strong>管理部門 <strong>${escapeHtml(item.dept || "未填")}</strong> ／ 保管人 <strong>${escapeHtml(item.custodian || "未填")}</strong></div>
+      <div><strong>帳上位置：</strong>區域 ${escapeHtml(item.area || "—")} ／ 所在地 ${escapeHtml(item.location || "—")}</div>
+      <div><strong>歸屬判斷：</strong><span class="tag ${ownInfo.cssClass}">${escapeHtml(ownInfo.badgeText)}</span></div>
+      <div><strong>紀錄去向：</strong>寫入獨立<strong>「搜尋資產」分頁</strong>（總務處理狀態預設「待處理」，不計入盤點進度）</div>
+    `;
+
+    const cardLocEl = document.getElementById(`loc_${uid}`);
+    reasonEl.value = (cardLocEl && cardLocEl.value.trim()) ? cardLocEl.value.trim() : invLocEl.value.trim();
+    populateDeptOptionsInto(document.getElementById('searchReportDept'), "-- 請選擇回報人部門（選填） --", userId.repDept);
+    document.getElementById('searchReportName').value = userId.repName || "";
+    document.getElementById('searchReportSelfTip').style.display = (ownInfo.code === "self") ? "block" : "none";
+
+    document.getElementById('searchReportModal').classList.add('open');
+    setTimeout(() => reasonEl.focus(), 80);
+  }
+
+  document.getElementById('searchReportCancelBtn').addEventListener('click', () => {
+    document.getElementById('searchReportModal').classList.remove('open');
+    pendingSearchReport = null;
+  });
+
+  document.getElementById('searchReportConfirmBtn').addEventListener('click', () => {
+    if (!pendingSearchReport) return;
+    const ctx = pendingSearchReport;
+    const reason = document.getElementById('searchReportReason').value.trim();
+    const repDept = (document.getElementById('searchReportDept').value || "").trim().toUpperCase();
+    const repName = document.getElementById('searchReportName').value.trim();
+
+    if (ctx.reasonRequired && !reason) {
+      alert("⚠️ 請填寫「實際存放位置／異常原因」，方便總務判讀與處理！");
+      document.getElementById('searchReportReason').focus();
+      return;
+    }
+    if (!repName) {
+      alert("⚠️ 請填寫「回報人姓名」，方便總務後續聯繫追蹤！");
+      document.getElementById('searchReportName').focus();
+      return;
+    }
+
+    safeSetLS('searchReporterDept', repDept);
+    safeSetLS('searchReporterName', repName);
+
+    const cardLocEl = document.getElementById(`loc_${ctx.item.uid}`);
+    if (cardLocEl && reason) cardLocEl.value = reason;
+
+    document.getElementById('searchReportModal').classList.remove('open');
+    pendingSearchReport = null;
+
+    executeSearchAssetSubmit(ctx.item, ctx.actionType, ctx.btnEl, {
+      newDept: "",
+      newCust: "",
+      actualLocation: reason,
+      ownershipLabel: ctx.ownershipLabel,
+      reporterDept: repDept,
+      reporterName: repName
+    }, false);
+  });
+
+  async function executeSearchAssetSubmit(item, actionType, btnEl, meta, forceWrite) {
+    if (btnEl) btnEl.disabled = true;
+    showStatus(`🔄 正在取得定位並寫入「搜尋資產」分頁：${item.assetId} → ${actionType}...`, false);
+
+    await tryQuickGpsFix_(2000);
+
+    const payload = {
+      actionType,
+      status: actionType,
+      assetId: item.assetId,
+      assetName: item.assetName,
+      acqDate: item.acqDate,
+      acqAmount: item.acqAmount,
+      origDept: item.dept,
+      origCustodian: item.custodian,
+      origArea: item.area,
+      origLocation: item.location,
+      origNote: item.note,
+      newDept: meta.newDept || "",
+      newCust: meta.newCust || "",
+      actualLocation: meta.actualLocation || "",
+      ownershipLabel: meta.ownershipLabel || "未設定身分",
+      reporterDept: meta.reporterDept || "",
+      reporterName: meta.reporterName || "",
+      lat: currentGps.lat,
+      lng: currentGps.lng,
+      accuracy: currentGps.accuracy
+    };
+
+    try {
+      const res = await callBackend("submitSearchAssetToSheet", { payload, forceWrite });
+      if (btnEl) btnEl.disabled = false;
+
+      if (res.status === 'duplicate') {
+        const ok = confirm(
+          `⚠️ 重複日常回報提醒！\n\n` +
+          `資產編號：${item.assetId}\n` +
+          `前次類別：${res.prevStatus}\n` +
+          `總務處理狀態：${res.prevProcessStatus}\n` +
+          `前次時間：${res.prevTime}\n` +
+          (res.prevNote ? `前次備註：${res.prevNote}\n` : ``) +
+          `\n此筆尚未結案，確定要再新增一筆回報紀錄嗎？`
+        );
+        if (ok) {
+          executeSearchAssetSubmit(item, actionType, btnEl, meta, true);
+        } else {
+          showStatus(`ℹ️ 已取消重複日常回報 (${item.assetId})`, true);
+        }
+      } else if (res.status === 'success') {
+        searchAssetMap[item.normId] = [
+          res.actionType || actionType,
+          res.shortStamp,
+          res.newDept || meta.newDept || "",
+          res.newCust || meta.newCust || "",
+          res.locOrReason || meta.actualLocation || "",
+          res.processStatus || "待處理",
+          res.finalStatus || actionType
+        ];
+        saveToIndexedDB();
+        rerenderCurrentView();
+
+        let gpsHint = "";
+        if (res.gpsAddress && res.gpsAddress !== "未取得定位") {
+          lastResolvedGpsAddress = res.gpsAddress;
+          if (currentGps.accuracy !== "") {
+            updateGpsUi_(`📍 GPS 已定位（誤差約 ${currentGps.accuracy} 公尺）｜${res.gpsAddress}`, "ok");
+          }
+          gpsHint = `｜📍 ${res.gpsAddress}`;
+        }
+        const transferHint = (res.newDept || res.newCust) ? `（新保管：${res.newDept} / ${res.newCust}）` : "";
+        showStatus(`✅ 已寫入【搜尋資產】分頁！${item.assetId} → ${res.finalStatus}${transferHint}（待處理・不計入盤點進度）${gpsHint}`, true);
+        playBeep(1200);
+      } else {
+        showStatus(`❌ 寫入「搜尋資產」失敗：${res.msg}`, allData.length > 0);
+      }
+    } catch (err) {
+      if (btnEl) btnEl.disabled = false;
+      showStatus(`❌ 連線錯誤：${err.message}`, allData.length > 0);
+    }
+  }
 
   // ---------- 統一上傳執行 ----------
   async function executeSubmit(item, status, btnEl, meta, forceWrite) {
@@ -3175,6 +3547,7 @@
     firstMap = {};
     recheckMap = {};
     transferMap = {};
+    searchAssetMap = {};
     viewingUninvOnly = false;
     populateDeptSelect("");
     syncDeptCustodianLock("");
